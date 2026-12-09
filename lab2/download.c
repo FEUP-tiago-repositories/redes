@@ -65,6 +65,74 @@ int main(int argc, char *argv[]) {
 
     printf("FTP authentication successful\n");
 
+    // Set the binary transfer mode
+    if (setBinaryMode(controlSocket) != 0) {
+        printf("Failed to set binary mode\n");
+        close(controlSocket);
+        return 1;
+    }
+
+    char dataIP[16];
+    int dataPort;
+
+    // Enter passive mode
+    if (enterPassiveMode(controlSocket, dataIP, &dataPort) != 0) {
+        printf("Failed to enter passive mode\n");
+        close(controlSocket);
+        return 1;
+    }
+
+    printf("Data connection address: %s:%d\n", dataIP, dataPort);
+
+    // Establish the FTP data connection
+    int dataSocket = connectTCP(dataIP, dataPort);
+
+    if (dataSocket < 0) {
+        printf("Failed to open the data connection\n");
+        close(controlSocket);
+        return 1;
+    }
+
+    printf("Data connection established\n");
+
+    // Request the file
+    if (requestFile(controlSocket, url.path) != 0) {
+        printf("File request failed\n");
+        close(dataSocket);
+        close(controlSocket);
+        return 1;
+    }
+
+    long bytes;
+
+    // Receive and save the file
+    if (receiveFile(dataSocket, url.filename, &bytes) != 0) {
+        printf("File reception failed\n");
+        close(dataSocket);
+        close(controlSocket);
+        return 1;
+    }
+
+    // Close the data connection
+    close(dataSocket);
+
+    // Check the transfer confirmation
+    if (confirmTransfer(controlSocket) != 0) {
+        printf("File transfer was not confirmed by the server\n");
+        close(controlSocket);
+        return 1;
+    }
+
+    printf("File '%s' downloaded successfully (%ld bytes)\n",
+           url.filename, bytes);
+
+    // End the FTP session
+    if (quitFTP(controlSocket) != 0) {
+        printf("Failed to end the FTP session\n");
+        close(controlSocket);
+        return 1;
+    }
+
     // Close the socket
     close(controlSocket);
 

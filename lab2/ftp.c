@@ -108,3 +108,150 @@ int loginFTP(int sockfd, const char *user, const char *password) {
 
     return 0;
 }
+
+int setBinaryMode(int sockfd) {
+    char response[RESPONSE_SIZE];
+
+    // Send the binary type command
+    if (sendCommand(sockfd, "TYPE I") != 0) {
+        return -1;
+    }
+
+    // Check if the type was accepted
+    if (readResponse(sockfd, response) != 200) {
+        return -1;
+    }
+
+    return 0;
+}
+
+int enterPassiveMode(int sockfd, char *ip, int *port) {
+    char response[RESPONSE_SIZE];
+    int h1, h2, h3, h4, p1, p2;
+
+    // Send the passive mode command
+    if (sendCommand(sockfd, "PASV") != 0) {
+        return -1;
+    }
+
+    if (readResponse(sockfd, response) != 227) {
+        return -1;
+    }
+
+    // Find the beginning of the address
+    char *start = strchr(response, '(');
+
+    if (start == NULL) {
+        return -1;
+    }
+
+    // Parse the six numbers
+    if (sscanf(start, "(%d,%d,%d,%d,%d,%d)",
+               &h1, &h2, &h3, &h4, &p1, &p2) != 6) {
+        return -1;
+    }
+
+    // Check the values
+    if (h1 < 0 || h1 > 255 || h2 < 0 || h2 > 255 ||
+        h3 < 0 || h3 > 255 || h4 < 0 || h4 > 255 ||
+        p1 < 0 || p1 > 255 || p2 < 0 || p2 > 255) {
+        return -1;
+    }
+
+    // Build the IP address and port
+    snprintf(ip, 16, "%d.%d.%d.%d", h1, h2, h3, h4);
+    *port = p1 * 256 + p2;
+
+    return 0;
+}
+
+int requestFile(int sockfd, const char *path) {
+    char command[RESPONSE_SIZE];
+    char response[RESPONSE_SIZE];
+
+    // Send the retrieve command
+    if (snprintf(command, sizeof(command), "RETR %s", path) >= RESPONSE_SIZE) {
+        return -1;
+    }
+
+    if (sendCommand(sockfd, command) != 0) {
+        return -1;
+    }
+
+    // Check if the transfer is starting
+    int code = readResponse(sockfd, response);
+
+    if (code != 150 && code != 125) {
+        return -1;
+    }
+
+    return 0;
+}
+
+int receiveFile(int datafd, const char *filename, long *bytes) {
+    char buffer[4096];
+    ssize_t received;
+
+    *bytes = 0;
+
+    // Open the local file in binary mode
+    FILE *file = fopen(filename, "wb");
+
+    if (file == NULL) {
+        perror("fopen()");
+        return -1;
+    }
+
+    // Read until the server closes the connection
+    while ((received = read(datafd, buffer, sizeof(buffer))) > 0) {
+
+        if (fwrite(buffer, 1, received, file) != (size_t) received) {
+            perror("fwrite()");
+            fclose(file);
+            return -1;
+        }
+
+        *bytes += received;
+    }
+
+    if (received < 0) {
+        perror("read()");
+        fclose(file);
+        return -1;
+    }
+
+    // Close the local file
+    if (fclose(file) != 0) {
+        perror("fclose()");
+        return -1;
+    }
+
+    return 0;
+}
+
+int confirmTransfer(int sockfd) {
+    char response[RESPONSE_SIZE];
+
+    // Check if the transfer was completed
+    if (readResponse(sockfd, response) != 226) {
+        return -1;
+    }
+
+    return 0;
+}
+
+int quitFTP(int sockfd) {
+    char response[RESPONSE_SIZE];
+
+    // Send the quit command
+    if (sendCommand(sockfd, "QUIT") != 0) {
+        return -1;
+    }
+
+    // Check if the session was closed
+    if (readResponse(sockfd, response) != 221) {
+        return -1;
+    }
+
+    return 0;
+}
