@@ -69,3 +69,42 @@ int sendCommand(int sockfd, const char *command) {
 
     return 0;
 }
+
+int loginFTP(int sockfd, const char *user, const char *password) {
+    char command[RESPONSE_SIZE];
+    char response[RESPONSE_SIZE];
+    int code;
+
+    // Send the username
+    snprintf(command, sizeof(command), "USER %s", user);
+
+    if (sendCommand(sockfd, command) != 0) {
+        return -1;
+    }
+
+    code = readResponse(sockfd, response);
+
+    // Check if login is already successful
+    if (code == 230) {
+        return 0;
+    }
+
+    // Check if a password is required
+    if (code != 331) {
+        return -1;
+    }
+
+    // Send the password
+    snprintf(command, sizeof(command), "PASS %s", password);
+
+    if (sendCommand(sockfd, command) != 0) {
+        return -1;
+    }
+
+    // Check if login was successful
+    if (readResponse(sockfd, response) != 230) {
+        return -1;
+    }
+
+    return 0;
+}

@@ -56,19 +56,14 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
-    // Send a test command
-    if (sendCommand(controlSocket, "NOOP") != 0) {
-        printf("Failed to send command\n");
+    // Authenticate on the FTP server
+    if (loginFTP(controlSocket, url.user, url.password) != 0) {
+        printf("FTP authentication failed\n");
         close(controlSocket);
         return 1;
     }
 
-    // Read the command response
-    if (readResponse(controlSocket, response) == -1) {
-        printf("Failed to read response\n");
-        close(controlSocket);
-        return 1;
-    }
+    printf("FTP authentication successful\n");
 
     // Close the socket
     close(controlSocket);
