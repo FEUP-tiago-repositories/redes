@@ -102,7 +102,10 @@ int loginFTP(int sockfd, const char *user, const char *password) {
     }
 
     // Check if login was successful
-    if (readResponse(sockfd, response) != 230) {
+    code = readResponse(sockfd, response);
+
+    if (code != 230) {
+        printf("PASS reply code: %d\n", code);
         return -1;
     }
 
