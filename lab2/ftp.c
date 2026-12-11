@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <errno.h>
 #include "ftp.h"
 
 int readResponse(int sockfd, char *response) {
@@ -13,7 +14,19 @@ int readResponse(int sockfd, char *response) {
     // Read the response byte by byte
     while (pos < RESPONSE_SIZE - 1) {
 
-        if (read(sockfd, &c, 1) <= 0) {
+        ssize_t bytes = read(sockfd, &c, 1);
+
+        if (bytes < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+
+            perror("read()");
+            return -1;
+        }
+
+        if (bytes == 0) {
+            fprintf(stderr, "Server closed the connection\n");
             return -1;
         }
 
@@ -41,6 +54,8 @@ int readResponse(int sockfd, char *response) {
         }
     }
 
+    fprintf(stderr, "FTP response exceeds buffer size\n");
+
     return -1;
 }
 
@@ -51,6 +66,7 @@ int sendCommand(int sockfd, const char *command) {
     int length = snprintf(buffer, sizeof(buffer), "%s\r\n", command);
 
     if (length < 0 || length >= RESPONSE_SIZE) {
+        fprintf(stderr, "Invalid FTP command length\n");
         return -1;
     }
 
@@ -58,9 +74,19 @@ int sendCommand(int sockfd, const char *command) {
     int sent = 0;
 
     while (sent < length) {
-        int bytes = write(sockfd, buffer + sent, length - sent);
+        ssize_t bytes = write(sockfd, buffer + sent, length - sent);
 
-        if (bytes <= 0) {
+        if (bytes < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+
+            perror("write()");
+            return -1;
+        }
+
+        if (bytes == 0) {
+            fprintf(stderr, "No bytes sent\n");
             return -1;
         }
 
@@ -79,6 +105,7 @@ int loginFTP(int sockfd, const char *user, const char *password) {
     snprintf(command, sizeof(command), "USER %s", user);
 
     if (sendCommand(sockfd, command) != 0) {
+        fprintf(stderr, "Failed to send USER command\n");
         return -1;
     }
 
@@ -91,6 +118,7 @@ int loginFTP(int sockfd, const char *user, const char *password) {
 
     // Check if a password is required
     if (code != 331) {
+        fprintf(stderr, "Unexpected USER reply code: %d\n", code);
         return -1;
     }
 
@@ -98,6 +126,7 @@ int loginFTP(int sockfd, const char *user, const char *password) {
     snprintf(command, sizeof(command), "PASS %s", password);
 
     if (sendCommand(sockfd, command) != 0) {
+        fprintf(stderr, "Failed to send PASS command\n");
         return -1;
     }
 

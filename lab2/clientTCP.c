@@ -4,6 +4,7 @@
 #include <arpa/inet.h>
 #include <unistd.h>
 #include <string.h>
+#include <sys/time.h>
 #include "clientTCP.h"
 
 int connectTCP(const char *ip, int port) {
@@ -19,6 +20,25 @@ int connectTCP(const char *ip, int port) {
     // Open a TCP socket
     if ((sockfd = socket(AF_INET, SOCK_STREAM, 0)) < 0) {
         perror("socket()");
+        return -1;
+    }
+
+    // Set socket timeouts
+    struct timeval timeout;
+    timeout.tv_sec = 30;
+    timeout.tv_usec = 0;
+
+    if (setsockopt(sockfd, SOL_SOCKET, SO_RCVTIMEO,
+                &timeout, sizeof(timeout)) < 0) {
+        perror("setsockopt()");
+        close(sockfd);
+        return -1;
+    }
+
+    if (setsockopt(sockfd, SOL_SOCKET, SO_SNDTIMEO,
+                &timeout, sizeof(timeout)) < 0) {
+        perror("setsockopt()");
+        close(sockfd);
         return -1;
     }
 
